@@ -611,7 +611,7 @@ def build_parser():
     p.add_argument('-s', '--summary', action='store_true',
                    help='always print summary (default: only on a tty)')
     p.add_argument('--names', action='store_true',
-                   help='names only, one per line')
+                   help='filenames only, one per line; no size or time')
     p.add_argument('--files-only', action='store_true',
                    help='with -R: leave directories out of the listing')
     p.add_argument('--posix', action='store_true',

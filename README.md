@@ -58,7 +58,7 @@ l.py --names -R | xargs ...
 | `--skip-also=A,B`           | Add names to the skip list                               |
 | `--color=WHEN`              | `auto` (tty only), `always`, `never`. Uses `LS_COLORS`   |
 | `-s`, `--summary`           | Always print summary (default: only on a tty)            |
-| `--names`                   | Names only, one per line                                 |
+| `--names`                   | Filenames only, one per line; no size or time            |
 | `--files-only`              | With `-R`: leave directories out of the listing          |
 | `-q`, `--quote`             | Quote names for copy/paste (`sh`; `c` on Windows)        |
 | `--quote-style=sh\|c`       | `sh`: `'a b'`. `c`: `"a b"`. Implies `--quote`           |

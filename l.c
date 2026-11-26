@@ -938,7 +938,7 @@ static const char HELP[] =
     "                             (wildcards ok); replaces the default list\n"
     "  --skip-also A,B,C          add names to the skip list\n"
     "  -s, --summary              always print summary (default: tty only)\n"
-    "  --names                    names only, one per line\n"
+    "  --names                    filenames only, one per line; no size or time\n"
     "  --files-only               with -R: leave directories out of the listing\n"
     "  --posix                    use / in printed names on Windows\n"
     "  -q, --quote                quote names for copy/paste\n"
