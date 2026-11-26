@@ -481,15 +481,22 @@ class Spec(object):
         self.prefix = prefix  # prepended to entry names
 
 
-def resolve_target(arg, multi):
-    """Return (Spec, None) or (None, error message)."""
+def dir_prefix(arg):
+    """Printed-name prefix for a directory Target: '' for the current one."""
+    p = os.path.normpath(arg)
+    return '' if p == DOT else p
+
+
+def resolve_target(arg):
+    """Return (Spec, None) or (None, error message). Dir names are prefixed
+    with the Target as typed, so printed names work from any directory."""
     forced_dir = arg.endswith('/') or (IS_WIN and arg.endswith('\\'))
     if forced_dir:
         if not os.path.isdir(arg):
             return None, '%s: not a directory' % arg
-        return Spec('dir', arg, arg, None, arg if multi else ''), None
+        return Spec('dir', arg, arg, None, dir_prefix(arg)), None
     if os.path.isdir(arg):
-        return Spec('dir', arg, arg, None, arg if multi else ''), None
+        return Spec('dir', arg, arg, None, dir_prefix(arg)), None
     if os.path.lexists(arg):
         return Spec('file', arg, None, None, ''), None
     dirpart, base = os.path.split(arg)
@@ -538,7 +545,8 @@ def collect(spec, args, ignore_case, status):
             rel = os.path.join(rel_dir, n) if rel_dir else n
             e = make_entry(os.path.join(spec.prefix, rel) if spec.prefix
                            else rel, full, st)
-            if matcher is None or matcher(n):
+            if (matcher is None or matcher(n)) and not (
+                    args.files_only and e.is_dir):
                 entries.append(e)
             # skip-list dirs met during the walk are listed but not entered;
             # one given as the Target is the walk root, so it is entered
@@ -604,6 +612,8 @@ def build_parser():
                    help='always print summary (default: only on a tty)')
     p.add_argument('--names', action='store_true',
                    help='names only, one per line')
+    p.add_argument('--files-only', action='store_true',
+                   help='with -R: leave directories out of the listing')
     p.add_argument('--posix', action='store_true',
                    help='use / in printed names on Windows')
     p.add_argument('-q', '--quote', dest='quote_style', action='store_const',
@@ -632,9 +642,12 @@ def get_argv(argv):
 def main(argv=None):
     if argv is None:
         argv = sys.argv[1:]
-    args = build_parser().parse_args(get_argv(argv))
+    parser = build_parser()
+    args = parser.parse_args(get_argv(argv))
     if args.by_dir:
         args.recursive = True
+    if args.files_only and not args.recursive:
+        parser.error('--files-only needs -R or --by-dir')
     args.skip_patterns = list(DEFAULT_SKIP if args.skip is None else args.skip)
     for extra in args.skip_also:
         args.skip_patterns.extend(extra)
@@ -656,13 +669,12 @@ def main(argv=None):
     status = Status()
     out = Output(args.utf8, status)
     targets = args.targets or [DOT]
-    multi = len(targets) > 1
     show_summary = args.summary or (isatty and not args.names)
 
     all_groups = []
     free_path = None
     for t in targets:
-        spec, msg = resolve_target(t, multi)
+        spec, msg = resolve_target(t)
         if spec is None:
             status.error(msg)
             continue

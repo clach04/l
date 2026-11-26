@@ -300,10 +300,26 @@ class CliTests(unittest.TestCase):
         self.assertEqual(out.splitlines(), ['new.py'])
 
     def test_dir_target(self):
+        # dir Target is a prefix of the names, as typed (sans trailing sep)
+        deep = os.path.join('sub', 'deep.py')
         code, out, err = run(['sub'], cwd=self.d)
-        self.assertEqual(self.names(out), ['deep.py'])
+        self.assertEqual(self.names(out), [deep])
         code, out, err = run(['sub/'], cwd=self.d)
-        self.assertEqual(self.names(out), ['deep.py'])
+        self.assertEqual(self.names(out), [deep])
+        code, out, err = run(['--names', '.'], cwd=self.d)
+        self.assertIn('new.py', out.splitlines())  # '.' adds no prefix
+
+    def test_files_only(self):
+        names = self.rnames(['--files-only'])
+        self.assertIn('new.py', names)
+        self.assertIn(os.path.join('sub', 'deep.py'), names)
+        self.assertNotIn('sub' + os.sep, names)
+        code, out, err = run(['--by-dir', '--names', '--files-only'],
+                             cwd=self.d)
+        self.assertNotIn('sub' + os.sep, out.splitlines())
+        code, out, err = run(['--files-only', '--names'], cwd=self.d)
+        self.assertEqual(code, 2)
+        self.assertIn('needs -R or --by-dir', err)
 
     def test_dir_target_slash_on_file_is_error(self):
         code, out, err = run(['new.py/'], cwd=self.d)
@@ -446,9 +462,9 @@ class CliTests(unittest.TestCase):
         for target in ('.git/', '.git'):
             code, out, err = run(['-R', '--names', target], cwd=self.d)
             names = out.splitlines()
-            self.assertIn('HEAD', names)
-            self.assertIn('hooks' + s, names)
-            self.assertIn('x' + s + '.git' + s, names)  # nested not entered
+            self.assertIn('.git' + s + 'HEAD', names)
+            self.assertIn('.git' + s + 'hooks' + s, names)
+            self.assertIn('.git' + s + 'x' + s + '.git' + s, names)  # not entered
         code, out, err = run(['--names', '.git/hooks'], cwd=self.d)
         self.assertEqual(code, 0, err)
 
@@ -500,7 +516,7 @@ class CliTests(unittest.TestCase):
         self.assertNotIn(os.path.join('sub', 'deep.py'), names)
         code, out, err = run(['-R', '--names', 'sub', '--skip-also=sub'],
                              cwd=self.d)
-        self.assertEqual(out.splitlines(), ['deep.py'])
+        self.assertEqual(out.splitlines(), [os.path.join('sub', 'deep.py')])
 
     def test_color_never_and_auto_piped(self):
         code, out, err = run(['--names', 'new'], cwd=self.d)
@@ -521,7 +537,7 @@ class CliTests(unittest.TestCase):
         env = {'NO_COLOR': '1'}  # ignored by --color=always
         code, out, err = run(['--color=always', '--names', 'sub'], cwd=self.d,
                              env=env)
-        self.assertEqual(out.splitlines(), ['deep.py'])
+        self.assertEqual(out.splitlines(), ['sub' + os.sep + 'deep.py'])
         code, out, err = run(['--color=always', '--names', '-R', 'su'],
                              cwd=self.d, env=env)
         self.assertIn('\x1b[01;34msub' + os.sep + '\x1b[0m', out.splitlines())

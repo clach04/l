@@ -896,7 +896,7 @@ static int free_bytes(const char *path, u64 *out)
 typedef struct {
     int recursive, by_dir, reverse, group_dirs, human, commas;
     int ignore_case; /* -1 native, 0 sensitive, 1 insensitive */
-    int no_hidden, summary, names, posix;
+    int no_hidden, summary, names, files_only, posix;
     int quote; /* 0 off, 1 sh, 2 c */
     int sort;  /* 0 time, 1 name, 2 size */
     int color; /* 0 auto, 1 always, 2 never */
@@ -939,6 +939,7 @@ static const char HELP[] =
     "  --skip-also A,B,C          add names to the skip list\n"
     "  -s, --summary              always print summary (default: tty only)\n"
     "  --names                    names only, one per line\n"
+    "  --files-only               with -R: leave directories out of the listing\n"
     "  --posix                    use / in printed names on Windows\n"
     "  -q, --quote                quote names for copy/paste\n"
     "  --quote-style STYLE        sh or c; implies --quote\n"
@@ -946,8 +947,8 @@ static const char HELP[] =
 
 enum {
     O_R = 1, O_BYDIR, O_REV, O_SORT, O_GDF, O_HUMAN, O_COMMAS, O_IC, O_CS,
-    O_NOHID, O_HID, O_COLOR, O_SKIP, O_SKIPALSO, O_SUMMARY, O_NAMES, O_POSIX,
-    O_QUOTE, O_QSTYLE, O_UTF8, O_HELP
+    O_NOHID, O_HID, O_COLOR, O_SKIP, O_SKIPALSO, O_SUMMARY, O_NAMES,
+    O_FILESONLY, O_POSIX, O_QUOTE, O_QSTYLE, O_UTF8, O_HELP
 };
 
 typedef struct {
@@ -964,7 +965,8 @@ static const LongOpt LONG_OPTS[] = {
     {"case-sensitive", O_CS, 0}, {"no-hidden", O_NOHID, 0},
     {"hidden", O_HID, 0}, {"color", O_COLOR, 1}, {"skip", O_SKIP, 1},
     {"skip-also", O_SKIPALSO, 1}, {"summary", O_SUMMARY, 0},
-    {"names", O_NAMES, 0}, {"posix", O_POSIX, 0}, {"quote", O_QUOTE, 0},
+    {"names", O_NAMES, 0}, {"files-only", O_FILESONLY, 0},
+    {"posix", O_POSIX, 0}, {"quote", O_QUOTE, 0},
     {"quote-style", O_QSTYLE, 1}, {"utf8", O_UTF8, 0}, {NULL, 0, 0}};
 
 static void usage_error(const char *fmt, ...)
@@ -1011,6 +1013,7 @@ static void apply_opt(Args *a, int id, const char *name, const char *val)
     case O_HID: a->no_hidden = 0; break;
     case O_SUMMARY: a->summary = 1; break;
     case O_NAMES: a->names = 1; break;
+    case O_FILESONLY: a->files_only = 1; break;
     case O_POSIX: a->posix = 1; break;
     case O_UTF8: break;
     case O_QUOTE: a->quote = IS_WIN ? 2 : 1; break;
@@ -1153,8 +1156,26 @@ typedef struct {
     char *prefix;  /* prepended to entry names */
 } Spec;
 
+/* Target as typed, minus trailing separators (keeps "/", "C:\" and "C:");
+ * "" for the current directory. Dir names are prefixed with it, so printed
+ * names work from any directory. */
+static char *dir_prefix(const char *arg)
+{
+    size_t n = strlen(arg);
+    char *s;
+    while (n > 1 && (arg[n - 1] == '/' || (IS_WIN && arg[n - 1] == '\\'))
+           && arg[n - 2] != ':')
+        n--;
+    if (n == 1 && arg[0] == '.')
+        return xstrdup(""); /* current directory: names stay bare */
+    s = xmalloc(n + 1);
+    memcpy(s, arg, n);
+    s[n] = '\0';
+    return s;
+}
+
 /* 0 ok; -1 with *msg set */
-static int resolve_target(const char *arg, int multi, Spec *sp, char **msg)
+static int resolve_target(const char *arg, Spec *sp, char **msg)
 {
     size_t n = strlen(arg);
     int forced = n && (arg[n - 1] == '/' || (IS_WIN && arg[n - 1] == '\\'));
@@ -1172,7 +1193,7 @@ static int resolve_target(const char *arg, int multi, Spec *sp, char **msg)
         }
         sp->kind = K_DIR;
         sp->root = xstrdup(arg);
-        sp->prefix = xstrdup(multi ? arg : "");
+        sp->prefix = dir_prefix(arg);
         return 0;
     }
     if (lexists(arg)) {
@@ -1301,7 +1322,7 @@ static void collect(const Spec *sp, const Args *a, Groups *groups)
                 subs[nsub++].rel = xstrdup(rel);
             }
             free(rel);
-            if (matched) {
+            if (matched && !(a->files_only && e.is_dir)) {
                 free(e.name);
                 e.name = shown;
                 e.key = fold_key(shown);
@@ -1774,7 +1795,7 @@ int main(int argc, char **argv)
     const char *dot = ".";
     const char *def_targets[1];
     char *free_path = NULL;
-    int show_summary, multi, tty, i;
+    int show_summary, tty, i;
     size_t gi;
     u64 files = 0, dirs = 0, nbytes = 0, freeb = 0;
     int width = 0, has_free = 0;
@@ -1793,12 +1814,13 @@ int main(int argc, char **argv)
     parse_args(&a, argc, argv);
     if (a.by_dir)
         a.recursive = 1;
+    if (a.files_only && !a.recursive)
+        usage_error("--files-only needs -R or --by-dir");
     if (!a.ntargets) {
         def_targets[0] = dot;
         a.targets = def_targets;
         a.ntargets = 1;
     }
-    multi = a.ntargets > 1;
     tty = stdout_is_tty();
     if (color_enabled(a.color, tty,
                       IS_WIN && tty && a.color != 2 && enable_vt())) {
@@ -1813,7 +1835,7 @@ int main(int argc, char **argv)
         char *msg = NULL;
         size_t before = groups.n, k;
         int any = 0;
-        if (resolve_target(a.targets[i], multi, &sp, &msg) != 0) {
+        if (resolve_target(a.targets[i], &sp, &msg) != 0) {
             status_error(2, "%s", msg);
             continue;
         }

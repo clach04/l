@@ -1,9 +1,5 @@
 # TODO
 
-  * include dir names in output for filenames for easy copy/paste. e.g. `l somedir` would report `somedir/file1` (not `file1` like it does today)
-  * an option in recursive mode to ONLY print filenames (rather than directories)
-  * related to ONLY print filenames - list only names, not meta data like filesize - aim is easy copy/paste or `cat $(l -q -R ...)`
-
 ## Not verified
 
 The test suite has only been run on Windows. `py -3` skips 1 (POSIX exec
@@ -58,3 +54,6 @@ check on Linux only (looked fine).
   * `--si` (base 1000 sizes).
   * atime / ctime.
   * Short flag for case-sensitive matching.
+  * `cat $(l --names -R --files-only ...)` splits names with spaces;
+    `-q` quotes do not help there (they stay literal). Works only for names
+    without spaces. Names with spaces need a different pipe (e.g. `xargs -d`).

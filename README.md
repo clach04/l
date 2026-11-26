@@ -59,6 +59,7 @@ l.py --names -R | xargs ...
 | `--color=WHEN`              | `auto` (tty only), `always`, `never`. Uses `LS_COLORS`   |
 | `-s`, `--summary`           | Always print summary (default: only on a tty)            |
 | `--names`                   | Names only, one per line                                 |
+| `--files-only`              | With `-R`: leave directories out of the listing          |
 | `-q`, `--quote`             | Quote names for copy/paste (`sh`; `c` on Windows)        |
 | `--quote-style=sh\|c`       | `sh`: `'a b'`. `c`: `"a b"`. Implies `--quote`           |
 | `--posix`                   | Print `/` in names on Windows                            |
@@ -80,6 +81,9 @@ l.py --names -R | xargs ...
     wildcards, with the platform case rule. Name a skipped directory as the
     Target to look inside, e.g. `l.py -R .git`.
   * Directory names end with a path separator (`sub/`).
+  * A directory Target is a prefix of the names as typed: `l.py sub` shows
+    `sub/deep.py`, so names can be used from any directory. The current
+    directory (`.`, or no Target) adds no prefix.
   * Links show as `name -> target` and are never followed.
   * Color has three zones: timestamp (`da`, grey), size number
     (`sn`, yellow), `<DIR>` marker (`dm`, blue), then the name. `LS_COLORS`
@@ -126,7 +130,8 @@ make test            # runs test_l.py against the C build (L_BIN=...)
 ```
 
 Same options and output as `l.py` for: targets, sorting, `-R`, `--by-dir`,
-`-h`, `--commas`, hidden and skip list, `--names`, `--posix`, `--quote`,
+`-h`, `--commas`, hidden and skip list, `--names`, `--files-only`,
+`--posix`, `--quote`,
 links, footer, color (`LS_COLORS`, `PATHEXT`; no `colorama` needed, a Windows
 console is switched to ANSI mode directly), `L_OPTS`, errors and exit codes.
 Differences: output is always

@@ -11,6 +11,10 @@ _Avoid_: path, pattern (each covers only part of the meaning)
 **Entry**:
 One file, directory, or link shown as one line in a listing.
 
+**Printed name**:
+An Entry's name as output: relative to the current directory, so a directory Target is included (`sub/deep.py` for Target `sub`). The current directory adds nothing (`deep.py`).
+_Avoid_: path (a printed name may be relative or use a different separator style)
+
 **Link**:
 An Entry that points at another name. Shown as `name -> target`, never followed.
 
