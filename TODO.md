@@ -1,5 +1,9 @@
 # TODO
 
+  * include dir names in output for filenames for easy copy/paste. e.g. `l somedir` would report `somedir/file1` (not `file1` like it does today)
+  * an option in recursive mode to ONLY print filenames (rather than directories)
+  * related to ONLY print filenames - list only names, not meta data like filesize - aim is easy copy/paste or `cat $(l -q -R ...)`
+
 ## Not verified
 
 The test suite has only been run on Windows. `py -3` skips 1 (POSIX exec
