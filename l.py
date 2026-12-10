@@ -615,7 +615,7 @@ def build_parser():
     p.add_argument('--files-only', action='store_true',
                    help='with -R: leave directories out of the listing')
     p.add_argument('--posix', action='store_true',
-                   help='use / in printed names on Windows')
+                   help='unix-style / directory separator in names (Windows)')
     p.add_argument('-q', '--quote', dest='quote_style', action='store_const',
                    const='auto', help='quote names for copy/paste (sh style, '
                                       'c style on Windows)')

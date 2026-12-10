@@ -940,7 +940,7 @@ static const char HELP[] =
     "  -s, --summary              always print summary (default: tty only)\n"
     "  --names                    filenames only, one per line; no size or time\n"
     "  --files-only               with -R: leave directories out of the listing\n"
-    "  --posix                    use / in printed names on Windows\n"
+    "  --posix                    unix-style / directory separator (Windows)\n"
     "  -q, --quote                quote names for copy/paste\n"
     "  --quote-style STYLE        sh or c; implies --quote\n"
     "  --utf8                     accepted; output is always UTF-8\n";

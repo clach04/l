@@ -60,7 +60,7 @@ l.py --names -R | xargs ...
 | `--files-only`              | With `-R`: leave directories out of the listing          |
 | `-q`, `--quote`             | Quote names for copy/paste (`sh`; `c` on Windows)        |
 | `--quote-style=sh\|c`       | `sh`: `'a b'`. `c`: `"a b"`. Implies `--quote`           |
-| `--posix`                   | Print `/` in names on Windows                            |
+| `--posix`                   | Unix-style `/` directory separator in names (Windows)    |
 | `--utf8`                    | Force UTF-8 output                                       |
 | `--help`                    | Help (`-h` is human sizes)                               |
 
