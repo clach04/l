@@ -906,6 +906,8 @@ typedef struct {
     char **skip;       /* skip patterns */
     int nskip;
     int skip_given;    /* --skip replaces the default list */
+    char **excl;       /* exclude patterns, bare words wrapped as *word* */
+    int nexcl;
 } Args;
 
 static const char *DEFAULT_SKIP[] = {
@@ -916,8 +918,9 @@ static const char HELP[] =
     "usage: l [options] [TARGET ...]\n"
     "\n"
     "List files like ls -altr / dir /od. TARGET is a directory, a file, or a\n"
-    "wildcard (not recursive unless -R). Anything else that does not exist\n"
-    "is an implicit substring match (foo means *foo*).\n"
+    "wildcard (not recursive unless -R). A directory needs a trailing slash\n"
+    "(or is . or ..); anything else is an implicit substring match (foo\n"
+    "means *foo*), even if foo is a directory.\n"
     "\n"
     "options:\n"
     "  --help                     show this help\n"
@@ -934,9 +937,13 @@ static const char HELP[] =
     "  --hidden                   show hidden entries (default)\n"
     "  --color WHEN               color names using LS_COLORS: auto (tty only,\n"
     "                             honors NO_COLOR), always, never\n"
-    "  --skip A,B,C               -R lists but does not enter these dirs\n"
-    "                             (wildcards ok); replaces the default list\n"
+    "  --skip A,B,C               directories only: -R lists but does not enter\n"
+    "                             these (wildcards ok); replaces the default list\n"
     "  --skip-also A,B,C          add names to the skip list\n"
+    "  -E, --exclude PATTERN      hide matching files and dirs (not entered with\n"
+    "                             -R); no wildcard = substring, wildcard = whole\n"
+    "                             name; repeatable; never applies to a TARGET\n"
+    "  --no-exclude               clear excludes given so far (e.g. from L_OPTS)\n"
     "  -s, --summary              always print summary (default: tty only)\n"
     "  --names                    filenames only, one per line; no size or time\n"
     "  --files-only               with -R: leave directories out of the listing\n"
@@ -948,7 +955,7 @@ static const char HELP[] =
 enum {
     O_R = 1, O_BYDIR, O_REV, O_SORT, O_GDF, O_HUMAN, O_COMMAS, O_IC, O_CS,
     O_NOHID, O_HID, O_COLOR, O_SKIP, O_SKIPALSO, O_SUMMARY, O_NAMES,
-    O_FILESONLY, O_POSIX, O_QUOTE, O_QSTYLE, O_UTF8, O_HELP
+    O_FILESONLY, O_POSIX, O_QUOTE, O_QSTYLE, O_UTF8, O_HELP, O_XCLUDE, O_XNONE
 };
 
 typedef struct {
@@ -967,7 +974,8 @@ static const LongOpt LONG_OPTS[] = {
     {"skip-also", O_SKIPALSO, 1}, {"summary", O_SUMMARY, 0},
     {"names", O_NAMES, 0}, {"files-only", O_FILESONLY, 0},
     {"posix", O_POSIX, 0}, {"quote", O_QUOTE, 0},
-    {"quote-style", O_QSTYLE, 1}, {"utf8", O_UTF8, 0}, {NULL, 0, 0}};
+    {"quote-style", O_QSTYLE, 1}, {"utf8", O_UTF8, 0},
+    {"exclude", O_XCLUDE, 1}, {"no-exclude", O_XNONE, 0}, {NULL, 0, 0}};
 
 static void usage_error(const char *fmt, ...)
 {
@@ -1039,6 +1047,22 @@ static void apply_opt(Args *a, int id, const char *name, const char *val)
         else usage_error("argument --quote-style: invalid choice: '%s' "
                          "(choose from 'sh', 'c')", val);
         break;
+    case O_XCLUDE: {
+        size_t n = strlen(val);
+        char *p = xmalloc(n + 3);
+        if (has_magic(val)) {
+            memcpy(p, val, n + 1);
+        } else { /* bare word: substring, like a Target */
+            p[0] = '*';
+            memcpy(p + 1, val, n);
+            p[n + 1] = '*';
+            p[n + 2] = '\0';
+        }
+        a->excl = xrealloc(a->excl, (size_t)(a->nexcl + 1) * sizeof *a->excl);
+        a->excl[a->nexcl++] = p;
+        break;
+    }
+    case O_XNONE: a->nexcl = 0; break; /* leaks the old patterns; tiny */
     case O_SKIP: /* replaces the default list; the last --skip wins */
         a->skip_given = 1;
         a->nskip = 0;
@@ -1125,6 +1149,19 @@ static void parse_args(Args *a, int argc, char **argv)
             case 'i': id = O_IC; break;
             case 's': id = O_SUMMARY; break;
             case 'q': id = O_QUOTE; break;
+            case 'E': {
+                const char *v = s[1] ? s + 1 : NULL;
+                if (!v) {
+                    if (i + 1 >= argc)
+                        usage_error("argument -E/--exclude: expected one "
+                                    "argument");
+                    v = argv[++i];
+                }
+                apply_opt(a, O_XCLUDE, "exclude", v);
+                while (s[1])
+                    s++; /* rest of the cluster was the value */
+                continue;
+            }
             default:
                 usage_error("unrecognized arguments: -%c", *s);
                 id = 0;
@@ -1190,24 +1227,31 @@ static int resolve_target(const char *arg, Spec *sp, char **msg)
 
     memset(sp, 0, sizeof *sp);
     sp->arg = arg;
-    if (forced || is_dir(arg)) {
-        if (forced && !is_dir(arg)) {
-            size_t k = n + sizeof(": not a directory");
-            *msg = xmalloc(k);
-            snprintf(*msg, k, "%s: not a directory", arg);
-            return -1;
-        }
+    if (forced && !is_dir(arg)) {
+        size_t k = n + sizeof(": not a directory");
+        *msg = xmalloc(k);
+        snprintf(*msg, k, "%s: not a directory", arg);
+        return -1;
+    }
+    path_split(arg, &dir, &base);
+    /* only a trailing slash, '.', '..' or a drive root makes a directory
+     * Target; a bare existing directory name is a pattern */
+    if (forced || ((!*base || !strcmp(base, ".") || !strcmp(base, ".."))
+                   && is_dir(arg))) {
         sp->kind = K_DIR;
         sp->root = xstrdup(arg);
         sp->prefix = dir_prefix(arg);
+        free(dir);
+        free(base);
         return 0;
     }
-    if (lexists(arg)) {
+    if (lexists(arg) && !is_dir(arg)) {
         sp->kind = K_FILE;
         sp->prefix = xstrdup("");
+        free(dir);
+        free(base);
         return 0;
     }
-    path_split(arg, &dir, &base);
     if (has_magic(dir)) {
         size_t k = n + sizeof(": wildcards in directory part not supported");
         *msg = xmalloc(k);
@@ -1261,6 +1305,15 @@ static int skipped(const Args *a, const char *name)
 typedef struct {
     char *name, *key, *rel;
 } Sub;
+
+static int excluded(const Args *a, const char *name, int ic)
+{
+    int i;
+    for (i = 0; i < a->nexcl; i++)
+        if (wild(a->excl[i], name, ic))
+            return 1;
+    return 0;
+}
 
 static int sub_cmp_desc(const void *x, const void *y)
 {
@@ -1319,6 +1372,11 @@ static void collect(const Spec *sp, const Args *a, Groups *groups)
             int matched = !sp->pattern || wild(sp->pattern, e.name, ic);
             if (a->no_hidden && e.hidden)
                 continue; /* neither listed nor descended */
+            if (excluded(a, e.name, ic)) { /* hidden and not entered */
+                free(e.name);
+                free(e.target);
+                continue;
+            }
             rel = *cur.rel ? path_join(cur.rel, e.name) : xstrdup(e.name);
             shown = *sp->prefix ? path_join(sp->prefix, rel) : xstrdup(rel);
             if (a->recursive && e.is_dir && !skipped(a, e.name)) {

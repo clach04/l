@@ -302,12 +302,64 @@ class CliTests(unittest.TestCase):
     def test_dir_target(self):
         # dir Target is a prefix of the names, as typed (sans trailing sep)
         deep = os.path.join('sub', 'deep.py')
-        code, out, err = run(['sub'], cwd=self.d)
-        self.assertEqual(self.names(out), [deep])
         code, out, err = run(['sub/'], cwd=self.d)
         self.assertEqual(self.names(out), [deep])
+        code, out, err = run(['--names', 'sub/..'], cwd=self.d)
+        self.assertTrue([n for n in out.splitlines() if n.endswith('new.py')])  # '..' is a dir Target
         code, out, err = run(['--names', '.'], cwd=self.d)
         self.assertIn('new.py', out.splitlines())  # '.' adds no prefix
+
+    def test_bare_dir_name_is_a_pattern(self):
+        # no trailing slash: pattern in the current dir; dir shown as one
+        # line, contents not listed; -R searches the tree by name
+        self.mk('sub.txt', 'x', 1400000000)
+        code, out, err = run(['--names', 'sub'], cwd=self.d)
+        self.assertEqual(sorted(self.names(out)), sorted(['sub' + os.sep, 'sub.txt']))
+        code, out, err = run(['--names', '-R', 'deep'], cwd=self.d)
+        self.assertEqual(self.names(out), [os.path.join('sub', 'deep.py')])
+
+    def test_exclude(self):
+        self.mk(os.path.join('sub', 'deep.pyc'), 'c', 1400000000)
+        code, out, err = run(['--names', '-R', '.py'], cwd=self.d)
+        self.assertIn(os.path.join('sub', 'deep.pyc'), out.splitlines())
+        code, out, err = run(['--names', '-R', '.py', '-E', '.pyc'],
+                             cwd=self.d)
+        self.assertEqual(sorted(self.names(out)),
+                         sorted(['new.py', os.path.join('sub', 'deep.py')]))
+        # directory: hidden and not entered; wildcard = whole name
+        code, out, err = run(['--names', '-R', '-E', 'sub'], cwd=self.d)
+        self.assertFalse([n for n in out.splitlines() if 'sub' in n])
+        code, out, err = run(['--names', '-R', '-E', '*.pyc'], cwd=self.d)
+        self.assertNotIn(os.path.join('sub', 'deep.pyc'), out.splitlines())
+        code, out, err = run(['--names', '-R', '-E', 'deep.p'], cwd=self.d)
+        self.assertEqual([n for n in out.splitlines() if 'deep' in n], [])
+        code, out, err = run(['--names', '-R', '-E', 'deep.p*'], cwd=self.d)
+        self.assertEqual([n for n in out.splitlines() if 'deep' in n], [])
+        code, out, err = run(['--names', '-R', '-E', 'eep'], cwd=self.d)
+        self.assertEqual([n for n in out.splitlines() if 'deep' in n], [])
+        code, out, err = run(['--names', '-R', '-E', 'eep*'], cwd=self.d)
+        self.assertIn(os.path.join('sub', 'deep.py'), out.splitlines())
+
+    def test_exclude_never_applies_to_target(self):
+        code, out, err = run(['--names', '-E', 'sub', 'sub/'], cwd=self.d)
+        self.assertEqual(self.names(out), [os.path.join('sub', 'deep.py')])
+        code, out, err = run(['--names', '-E', 'sub', '-E', 'deep',
+                              'sub/'], cwd=self.d)
+        self.assertEqual(self.names(out), [])
+        code, out, err = run(['--names', '-E', 'new', 'new.py'], cwd=self.d)
+        self.assertEqual(self.names(out), ['new.py'])
+
+    def test_exclude_env_and_no_exclude(self):
+        env = {'L_OPTS': '-E old -E new'}
+        code, out, err = run(['--names'], cwd=self.d, env=env)
+        self.assertNotIn('new.py', out.splitlines())
+        self.assertNotIn('old.txt', out.splitlines())
+        code, out, err = run(['--names', '--no-exclude'], cwd=self.d, env=env)
+        self.assertIn('new.py', out.splitlines())
+        code, out, err = run(['--names', '--no-exclude', '-E', 'new'],
+                             cwd=self.d, env=env)
+        self.assertNotIn('new.py', out.splitlines())
+        self.assertIn('old.txt', out.splitlines())
 
     def test_files_only(self):
         names = self.rnames(['--files-only'])
@@ -459,7 +511,7 @@ class CliTests(unittest.TestCase):
         os.makedirs(os.path.join(self.d, '.git', 'hooks'))
         self.mk(os.path.join('.git', 'HEAD'), 'ref', 1400000000)
         os.makedirs(os.path.join(self.d, '.git', 'x', '.git'))
-        for target in ('.git/', '.git'):
+        for target in ('.git/',):
             code, out, err = run(['-R', '--names', target], cwd=self.d)
             names = out.splitlines()
             self.assertIn('.git' + s + 'HEAD', names)
@@ -514,7 +566,7 @@ class CliTests(unittest.TestCase):
         self.make_pycache()
         names = self.rnames([], env={'L_OPTS': '--skip-also=sub'})
         self.assertNotIn(os.path.join('sub', 'deep.py'), names)
-        code, out, err = run(['-R', '--names', 'sub', '--skip-also=sub'],
+        code, out, err = run(['-R', '--names', 'sub/', '--skip-also=sub'],
                              cwd=self.d)
         self.assertEqual(out.splitlines(), [os.path.join('sub', 'deep.py')])
 
@@ -535,7 +587,7 @@ class CliTests(unittest.TestCase):
 
     def test_color_always_defaults_and_no_color_env(self):
         env = {'NO_COLOR': '1'}  # ignored by --color=always
-        code, out, err = run(['--color=always', '--names', 'sub'], cwd=self.d,
+        code, out, err = run(['--color=always', '--names', 'sub/'], cwd=self.d,
                              env=env)
         self.assertEqual(out.splitlines(), ['sub' + os.sep + 'deep.py'])
         code, out, err = run(['--color=always', '--names', '-R', 'su'],

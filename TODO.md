@@ -49,6 +49,29 @@ check on Linux only (looked fine).
     files, so something like `size`/`used` fits better. Or `dir`-style
     aligned two lines.
 
+  * Target that is also a directory name (`l foo`, no slash). Background:
+    until now the directory won, so `l foo` listed only the contents of
+    `foo/` and hid files such as `foo.txt` and `foo.py` (the problem that
+    started this). Considered:
+      * Directory always wins (old behavior): hides the other matches.
+      * Directory contents plus the other matches in one merged list
+        (discussed in detail, including `-R` and de-duplication; dropped as
+        too complicated).
+      * Decided for now: a Target without a trailing slash is always a
+        pattern match in the current directory. `l foo` shows `foo/` as one
+        line, never its contents. `l foo/` lists the contents. Going below
+        the current directory needs `-R`. `.`, `..` and drive roots stay
+        directories. Cost: `l somedir` no longer lists `somedir`; type
+        `l somedir/` (shell tab completion adds the slash).
+      * Parked idea (option 2), to revisit after real use: when the
+        directory is the only match (no other name contains the text),
+        list its contents, as `ls somedir` would; when other names also
+        match, show the pattern result with `foo/` as one line. This keeps
+        the common `l somedir` working. Concern: the output shape then
+        depends on what else is in the current directory, which is hard to
+        predict. A hint line could soften that. Adopting it later is not a
+        breaking change; removing it later would be.
+
   * C version (`l.c`): Unicode case folding, mtime sub-second ordering on
     non-Linux POSIX, Windows paths longer than 260 characters.
   * `--si` (base 1000 sizes).

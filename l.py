@@ -79,6 +79,26 @@ def make_skip_matcher(patterns):
     return skipped
 
 
+def make_exclude_matcher(patterns, ignore_case):
+    """Return excluded(name). Same rule as a Target: no wildcard means
+    substring, a wildcard means the whole name must match."""
+    ms = [make_matcher(p if has_magic(p) else '*' + p + '*', ignore_case)
+          for p in patterns]
+    return lambda name: any(m(name) for m in ms)
+
+
+class ExcludeAction(argparse.Action):
+    """--exclude appends; --no-exclude (nargs=0) clears what came before."""
+
+    def __call__(self, parser, ns, values, option_string=None):
+        cur = list(getattr(ns, self.dest) or [])
+        if option_string == '--no-exclude':
+            cur = []
+        else:
+            cur.append(values)
+        setattr(ns, self.dest, cur)
+
+
 def csv(text):
     return [x for x in text.split(',') if x]
 
@@ -489,17 +509,19 @@ def dir_prefix(arg):
 
 def resolve_target(arg):
     """Return (Spec, None) or (None, error message). Dir names are prefixed
-    with the Target as typed, so printed names work from any directory."""
+    with the Target as typed, so printed names work from any directory.
+    Only a trailing slash (or '.', '..', a drive root) makes a directory
+    Target; a bare existing directory name is a pattern like any other."""
     forced_dir = arg.endswith('/') or (IS_WIN and arg.endswith('\\'))
     if forced_dir:
         if not os.path.isdir(arg):
             return None, '%s: not a directory' % arg
         return Spec('dir', arg, arg, None, dir_prefix(arg)), None
-    if os.path.isdir(arg):
-        return Spec('dir', arg, arg, None, dir_prefix(arg)), None
-    if os.path.lexists(arg):
-        return Spec('file', arg, None, None, ''), None
     dirpart, base = os.path.split(arg)
+    if base in ('', DOT, '..') and os.path.isdir(arg):
+        return Spec('dir', arg, arg, None, dir_prefix(arg)), None
+    if os.path.lexists(arg) and not os.path.isdir(arg):
+        return Spec('file', arg, None, None, ''), None
     if has_magic(dirpart):
         return None, '%s: wildcards in directory part not supported' % arg
     root = dirpart or DOT
@@ -542,6 +564,8 @@ def collect(spec, args, ignore_case, status):
                 continue
             if args.no_hidden and is_hidden(n, st):
                 continue  # neither listed nor descended
+            if args.exclude_matcher(n):
+                continue  # excluded: not listed, not entered
             rel = os.path.join(rel_dir, n) if rel_dir else n
             e = make_entry(os.path.join(spec.prefix, rel) if spec.prefix
                            else rel, full, st)
@@ -565,8 +589,8 @@ def build_parser():
     p = argparse.ArgumentParser(
         prog='l.py', add_help=False,
         description='List files like ls -altr / dir /od. TARGET is a '
-                    'directory, a file, or a wildcard (not recursive '
-                    'unless -R). Default options may be set in %s.'
+                    'a directory (needs a trailing slash), a file, or a '
+                    'wildcard (not recursive unless -R). Default options may be set in %s.'
                     % ENV_OPTS)
     p.add_argument('--help', action='help', help='show this help')
     p.add_argument('targets', nargs='*', metavar='TARGET')
@@ -602,12 +626,21 @@ def build_parser():
                    help='color names using LS_COLORS: auto (tty only, '
                         'honors NO_COLOR), always, never')
     p.add_argument('--skip', type=csv, default=None, metavar='A,B,C',
-                   help='-R lists but does not enter directories matching '
-                        'these names (wildcards ok); replaces the default '
-                        'list; empty disables. Default: %s'
-                        % ','.join(DEFAULT_SKIP))
+                   help='directories only: -R lists but does not enter '
+                        'directories matching these names (wildcards ok); '
+                        'replaces the default list; empty disables. '
+                        'Default: %s' % ','.join(DEFAULT_SKIP))
     p.add_argument('--skip-also', type=csv, action='append', default=[],
                    metavar='A,B,C', help='add names to the skip list')
+    p.add_argument('-E', '--exclude', action=ExcludeAction, default=[],
+                   metavar='PATTERN',
+                   help='hide files and directories matching PATTERN (not '
+                        'entered with -R); no wildcard = substring, wildcard '
+                        '= whole name; repeatable; never applies to a '
+                        'TARGET')
+    p.add_argument('--no-exclude', dest='exclude', action=ExcludeAction,
+                   nargs=0, help='clear excludes given so far (e.g. from '
+                                 '%s)' % ENV_OPTS)
     p.add_argument('-s', '--summary', action='store_true',
                    help='always print summary (default: only on a tty)')
     p.add_argument('--names', action='store_true',
@@ -652,6 +685,7 @@ def main(argv=None):
     for extra in args.skip_also:
         args.skip_patterns.extend(extra)
     args.skip_matcher = make_skip_matcher(args.skip_patterns)
+    args.exclude_matcher = make_exclude_matcher(args.exclude, args.ignore_case)
     if args.quote_style == 'auto':
         args.quote_style = 'c' if IS_WIN else 'sh'
     real_tty = sys.stdout.isatty()
