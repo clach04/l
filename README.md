@@ -1,10 +1,8 @@
 # l.py
 
-ls/dir-like directory lister with fd-style usability. One stdlib-only file,
-Python 2.7 and 3.
+ls/dir-like directory lister with fd-style usability. One stdlib-only file; Python 2.7 and 3 or c99.
 
-Default output is like `ls -altr` / `dir /od`: oldest first, newest at the
-bottom.
+Default output is **like** (not the same) `ls -altr` / `dir /od`: oldest first, newest at the bottom.
 
 ```
 2026-11-16 08:48  1468 AGENTS.md
@@ -147,3 +145,12 @@ py -2 test_l.py
 
 See [TODO.md](TODO.md) for known gaps and [CONTEXT.md](CONTEXT.md) for the
 glossary. The agreed spec is in `docs/plans_done/initial_plan.md`.
+
+## Other Related Tools
+
+https://github.com/eza-community/eza
+https://eza.rocks/
+
+https://en.wikipedia.org/wiki/Exa_(command-line_utility)
+https://github.com/ogham/exa
+https://github.com/ogham/exa/issues/1243
