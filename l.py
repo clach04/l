@@ -507,7 +507,7 @@ def resolve_target(arg):
         return None, '%s: not found' % root
     if not has_magic(base):
         base = '*' + base + '*'  # fd-style implicit substring match
-    return Spec('glob', arg, root, base, dirpart), None
+    return Spec('glob', arg, root, base, dir_prefix(dirpart) if dirpart else ''), None
 
 
 def collect(spec, args, ignore_case, status):

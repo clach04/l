@@ -1171,6 +1171,12 @@ static char *dir_prefix(const char *arg)
     s = xmalloc(n + 1);
     memcpy(s, arg, n);
     s[n] = '\0';
+    if (IS_WIN) { /* printed names use the native separator */
+        size_t i;
+        for (i = 0; i < n; i++)
+            if (s[i] == '/')
+                s[i] = '\\';
+    }
     return s;
 }
 
@@ -1223,7 +1229,7 @@ static int resolve_target(const char *arg, Spec *sp, char **msg)
     sp->kind = K_GLOB;
     sp->root = xstrdup(root);
     sp->pattern = base;
-    sp->prefix = dir;
+    sp->prefix = dir_prefix(dir);
     return 0;
 }
 
