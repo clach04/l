@@ -36,8 +36,10 @@ Examples:
 l.py                  # current directory
 l.py -h src/          # human sizes
 l.py -R .py -E .pyc   # .py files below, without .pyc
-l.py "*.py"           # wildcard, this directory only
-l.py -R "*.py"        # all .py files below, flat relative paths
+l.py imp              # substring: names containing imp
+l.py "imp*"           # prefix: names starting with imp (one extra char)
+l.py "*.py"           # suffix: names ending in .py, this directory only
+l.py -R "*.py"        # suffix: names ending in .py, all below, flat relative paths
 l.py --by-dir         # like -R, entries of a directory kept together
 l.py --names -R | xargs ...
 ```
