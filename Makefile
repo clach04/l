@@ -4,7 +4,7 @@
 ifeq ($(origin CC),default)
 CC = gcc
 endif
-CFLAGS ?= -std=c99 -O2 -Wall -Wextra
+CFLAGS ?= -std=c99 -O2 -Wall -Wextra -pedantic -Werror
 ifeq ($(OS),Windows_NT)
 EXE = .exe
 PYTHON ?= py -3
