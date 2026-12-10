@@ -33,3 +33,9 @@ NEVER `git commit`, `git rm`, `git mv`, or `git add` (any form) without explicit
 NEVER `git add -A` or `git add .`; always list files explicitly in `git add`.
 
 Use `py -3` to invoke python scripts.
+
+REPORTING CHANGES:
+ 1. Separate what the user reported from what else was found or changed.
+    Label out-of-scope fixes explicitly as extra.
+ 2. State which cases were verified before and after a change, and which were not.
+ 3. Never describe prior behavior as broken unless observed broken in that exact case.
