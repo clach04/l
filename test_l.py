@@ -313,6 +313,20 @@ class CliTests(unittest.TestCase):
         code, out, err = run(['--names', 'sub/deep.py'], cwd=self.d)
         self.assertEqual(self.names(out), [os.path.join('sub', 'deep.py')])
 
+    def test_absolute(self):
+        want = os.path.realpath(os.path.join(self.d, 'sub', 'deep.py'))
+        for flag in ('--absolute', '--abs'):
+            code, out, err = run(['--names', flag, 'sub/deep.py'], cwd=self.d)
+            self.assertEqual(code, 0, err)
+            got = out.splitlines()
+            self.assertEqual(len(got), 1)
+            self.assertTrue(os.path.isabs(got[0]), got)
+            self.assertEqual(os.path.realpath(got[0]), want)
+        code, out, err = run(['--names', '--abs', 'sub/'], cwd=self.d)
+        self.assertTrue(os.path.isabs(out.splitlines()[0]), out)
+        code, out, err = run(['--names', '--abs', 'sub/..'], cwd=self.d)
+        self.assertNotIn('..', out)
+
     def test_bare_dir_name_is_a_pattern(self):
         # no trailing slash: pattern in the current dir; dir shown as one
         # line, contents not listed; -R searches the tree by name

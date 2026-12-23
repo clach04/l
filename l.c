@@ -606,6 +606,66 @@ static void path_split(const char *p, char **dir, char **base)
     (*dir)[h] = '\0';
 }
 
+/* Absolute path, ./.. folded, links not resolved. Caller frees. */
+static char *abs_path(const char *p)
+{
+#if IS_WIN
+    wchar_t *w = u2w(p), *o;
+    DWORD n = GetFullPathNameW(w, 0, NULL, NULL);
+    char *r;
+    if (!n) {
+        free(w);
+        return xstrdup(p);
+    }
+    o = xmalloc(n * sizeof *o);
+    if (!GetFullPathNameW(w, n, o, NULL)) {
+        free(w);
+        free(o);
+        return xstrdup(p);
+    }
+    r = w2u(o);
+    free(w);
+    free(o);
+    return r;
+#else
+    char cwd[4096], *full, *out, *seg;
+    size_t olen = 0;
+    if (p[0] != '/') {
+        if (!getcwd(cwd, sizeof cwd))
+            return xstrdup(p);
+        full = xmalloc(strlen(cwd) + strlen(p) + 2);
+        sprintf(full, "%s/%s", cwd, p);
+    } else {
+        full = xstrdup(p);
+    }
+    out = xmalloc(strlen(full) + 2);
+    for (seg = full; *seg;) {
+        char *e = strchr(seg, '/');
+        size_t n = e ? (size_t)(e - seg) : strlen(seg);
+        if (n == 0 || (n == 1 && seg[0] == '.')) {
+            /* skip */
+        } else if (n == 2 && seg[0] == '.' && seg[1] == '.') {
+            while (olen && out[olen - 1] != '/')
+                olen--;
+            if (olen)
+                olen--;
+        } else {
+            out[olen++] = '/';
+            memcpy(out + olen, seg, n);
+            olen += n;
+        }
+        seg += n;
+        if (*seg == '/')
+            seg++;
+    }
+    if (!olen)
+        out[olen++] = '/';
+    out[olen] = '\0';
+    free(full);
+    return out;
+#endif
+}
+
 /* ------------------------------------------------------------ entries */
 
 typedef struct {
@@ -896,7 +956,7 @@ static int free_bytes(const char *path, u64 *out)
 typedef struct {
     int recursive, by_dir, reverse, group_dirs, human, commas;
     int ignore_case; /* -1 native, 0 sensitive, 1 insensitive */
-    int no_hidden, summary, names, files_only, posix;
+    int no_hidden, summary, names, files_only, posix, absolute;
     int quote; /* 0 off, 1 sh, 2 c */
     int sort;  /* 0 time, 1 name, 2 size */
     int color; /* 0 auto, 1 always, 2 never */
@@ -947,6 +1007,7 @@ static const char HELP[] =
     "  -s, --summary              always print summary (default: tty only)\n"
     "  --names                    filenames only, one per line; no size or time\n"
     "  --files-only               with -R: leave directories out of the listing\n"
+    "  --absolute, --abs          print absolute paths (links not resolved)\n"
     "  --posix                    unix-style / directory separator (Windows)\n"
     "  -q, --quote                quote names for copy/paste\n"
     "  --quote-style STYLE        sh or c; implies --quote\n"
@@ -955,7 +1016,7 @@ static const char HELP[] =
 enum {
     O_R = 1, O_BYDIR, O_REV, O_SORT, O_GDF, O_HUMAN, O_COMMAS, O_IC, O_CS,
     O_NOHID, O_HID, O_COLOR, O_SKIP, O_SKIPALSO, O_SUMMARY, O_NAMES,
-    O_FILESONLY, O_POSIX, O_QUOTE, O_QSTYLE, O_UTF8, O_HELP, O_XCLUDE, O_XNONE
+    O_FILESONLY, O_POSIX, O_QUOTE, O_QSTYLE, O_UTF8, O_HELP, O_XCLUDE, O_XNONE, O_ABS
 };
 
 typedef struct {
@@ -975,7 +1036,7 @@ static const LongOpt LONG_OPTS[] = {
     {"names", O_NAMES, 0}, {"files-only", O_FILESONLY, 0},
     {"posix", O_POSIX, 0}, {"quote", O_QUOTE, 0},
     {"quote-style", O_QSTYLE, 1}, {"utf8", O_UTF8, 0},
-    {"exclude", O_XCLUDE, 1}, {"no-exclude", O_XNONE, 0}, {NULL, 0, 0}};
+    {"absolute", O_ABS, 0}, {"abs", O_ABS, 0}, {"exclude", O_XCLUDE, 1}, {"no-exclude", O_XNONE, 0}, {NULL, 0, 0}};
 
 static void usage_error(const char *fmt, ...)
 {
@@ -1023,6 +1084,7 @@ static void apply_opt(Args *a, int id, const char *name, const char *val)
     case O_NAMES: a->names = 1; break;
     case O_FILESONLY: a->files_only = 1; break;
     case O_POSIX: a->posix = 1; break;
+    case O_ABS: a->absolute = 1; break;
     case O_UTF8: break;
     case O_QUOTE: a->quote = IS_WIN ? 2 : 1; break;
     case O_HELP:
@@ -1106,7 +1168,7 @@ static void parse_args(Args *a, int argc, char **argv)
                     break;
                 }
                 if (!strncmp(o->name, name, nlen)) {
-                    if (hit)
+                    if (hit && hit->id != o->id) /* aliases are not ambiguous */
                         ambiguous = 1;
                     hit = o;
                 }
@@ -1663,7 +1725,13 @@ static void format_entry(Buf *line, const Entry *e, int width, const Args *a)
     const Palette *pal = a->pal;
     int pad;
 
-    buf_puts(&name, e->name);
+    if (a->absolute) {
+        char *full = abs_path(e->name);
+        buf_puts(&name, full);
+        free(full);
+    } else {
+        buf_puts(&name, e->name);
+    }
     if (e->is_dir)
         buf_putc(&name, SEP);
     if (a->posix && IS_WIN) {

@@ -206,7 +206,7 @@ def format_entry(e, width, args):
     """One output line (native str type; see Output)."""
     size = DIR_MARK if e.is_dir else format_size(e.size, args.human,
                                                  args.commas)
-    name = e.name
+    name = os.path.abspath(e.name) if args.absolute else e.name
     if e.is_dir:
         name += os.sep
     if args.posix and IS_WIN:
@@ -648,6 +648,8 @@ def build_parser():
                    help='filenames only, one per line; no size or time')
     p.add_argument('--files-only', action='store_true',
                    help='with -R: leave directories out of the listing')
+    p.add_argument('--absolute', '--abs', action='store_true',
+                   help='print absolute paths (links not resolved)')
     p.add_argument('--posix', action='store_true',
                    help='unix-style / directory separator in names (Windows)')
     p.add_argument('-q', '--quote', dest='quote_style', action='store_const',
