@@ -19,6 +19,9 @@ check on Linux only (looked fine).
     built with MSVC or clang. Color was compared byte for byte with `l.py`
     when piped, but the Windows console mode switch (ANSI on a real console)
     and color on a real Linux tty have not been checked.
+  * `--absolute` in the C version: the POSIX code (`abs_path` in `l.c`) was
+    never compiled or run. Windows long (over 260) and UNC paths are also
+    untested.
   * Color: not checked whether the optional `colorama` path is actually used
     on Windows (modern consoles may not need it).
 
