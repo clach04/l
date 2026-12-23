@@ -1341,7 +1341,7 @@ static void collect(const Spec *sp, const Args *a, Groups *groups)
             return;
         }
         free(e.name);
-        e.name = xstrdup(sp->arg);
+        e.name = dir_prefix(sp->arg); /* native separators */
         e.key = fold_key(e.name);
         elist_add(&l, &e);
         groups_add(groups, l);

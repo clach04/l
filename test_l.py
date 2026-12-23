@@ -309,6 +309,10 @@ class CliTests(unittest.TestCase):
         code, out, err = run(['--names', '.'], cwd=self.d)
         self.assertIn('new.py', out.splitlines())  # '.' adds no prefix
 
+    def test_file_target_uses_native_separator(self):
+        code, out, err = run(['--names', 'sub/deep.py'], cwd=self.d)
+        self.assertEqual(self.names(out), [os.path.join('sub', 'deep.py')])
+
     def test_bare_dir_name_is_a_pattern(self):
         # no trailing slash: pattern in the current dir; dir shown as one
         # line, contents not listed; -R searches the tree by name

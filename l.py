@@ -541,7 +541,8 @@ def collect(spec, args, ignore_case, status):
         except OSError as e:
             status.error('%s: %s' % (spec.arg, e.strerror or e))
             return []
-        return [[make_entry(spec.arg, spec.arg, st)]]
+        # printed name: native separators, like dir and glob Targets
+        return [[make_entry(os.path.normpath(spec.arg), spec.arg, st)]]
     matcher = make_matcher(spec.pattern, ignore_case) if spec.pattern else None
     groups = []
     stack = ['']  # relative directory paths still to list
